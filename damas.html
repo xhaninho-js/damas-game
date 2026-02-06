@@ -1,347 +1,244 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Damas Completo</title>
+<head>
+<meta charset="UTF-8">
+<title>Damas</title>
 
-    <style>
-      * {
-        box-sizing: border-box;
-        user-select: none;
-      }
+<style>
+*{box-sizing:border-box;user-select:none}
+body{
+margin:0;
+height:100vh;
+background:#1e1e1e;
+color:#fff;
+font-family:Arial;
+display:flex;
+gap:20px;
+justify-content:center;
+align-items:center
+}
+.board{
+display:grid;
+grid-template-columns:repeat(8,60px);
+grid-template-rows:repeat(8,60px);
+border:4px solid #555
+}
+.cell{
+width:60px;
+height:60px;
+display:flex;
+justify-content:center;
+align-items:center
+}
+.dark{background:#444}
+.light{background:#ccc}
+.piece{
+width:45px;
+height:45px;
+border-radius:50%;
+cursor:pointer
+}
+.red{background:crimson}
+.black{background:black}
+.dama{border:4px solid gold}
+.selected{outline:4px solid yellow}
 
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        overflow: hidden;
-      }
+.info{width:240px;display:flex;flex-direction:column;gap:10px}
+.box{background:#2b2b2b;padding:10px;border-radius:8px}
+</style>
+</head>
 
-      body {
-        background: #1e1e1e;
-        color: white;
-        font-family: Arial;
-        display: flex;
-        gap: 25px;
-        justify-content: center;
-        align-items: center;
-      }
+<body>
 
-      .board {
-        display: grid;
-        grid-template-columns: repeat(8, 60px);
-        grid-template-rows: repeat(8, 60px);
-        border: 4px solid #555;
-      }
+<div class="info">
+<div class="box">Turno: <span id="turn">Vermelho</span></div>
+<div class="box">⏱ <span id="timer">15</span>s</div>
 
-      .cell {
-        width: 60px;
-        height: 60px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
+<div class="box">
+<b>Peças comidas</b><br>
+Vermelho: <span id="redCap">0</span><br>
+Preto: <span id="blackCap">0</span>
+</div>
 
-      .dark {
-        background: #444;
-      }
-      .light {
-        background: #ccc;
-      }
+<div class="box">
+<b>Vitórias</b><br>
+Vermelho: <span id="redWin">0</span><br>
+Preto: <span id="blackWin">0</span>
+</div>
 
-      .piece {
-        width: 45px;
-        height: 45px;
-        border-radius: 50%;
-        cursor: pointer;
-      }
+<div class="box">
+<b>Ranking</b>
+<ol id="ranking"></ol>
+</div>
+</div>
 
-      .red {
-        background: crimson;
-      }
-      .black {
-        background: black;
-      }
+<div class="board" id="board"></div>
 
-      .dama {
-        border: 4px solid gold;
-      }
+<script>
+const board=document.getElementById("board");
+const turnEl=document.getElementById("turn");
+const timerEl=document.getElementById("timer");
+const redCapEl=document.getElementById("redCap");
+const blackCapEl=document.getElementById("blackCap");
+const redWinEl=document.getElementById("redWin");
+const blackWinEl=document.getElementById("blackWin");
+const rankingEl=document.getElementById("ranking");
 
-      .selected {
-        outline: 4px solid yellow;
-      }
+let cells=[],selected=null,turn="red",timer=15,intv;
+let redCap=0,blackCap=0;
 
-      .info {
-        width: 260px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
+let stats=JSON.parse(localStorage.getItem("damasStats"))||{red:0,black:0};
 
-      .box {
-        background: #2b2b2b;
-        padding: 10px;
-        border-radius: 8px;
-      }
-    </style>
-  </head>
+function save(){localStorage.setItem("damasStats",JSON.stringify(stats))}
 
-  <body>
-    <div class="info">
-      <div class="box">Turno: <span id="turn">Vermelho</span></div>
-      <div class="box">⏱ <span id="timer">15</span>s</div>
+function ranking(){
+rankingEl.innerHTML="";
+[
+{name:"Vermelho",v:stats.red},
+{name:"Preto",v:stats.black}
+].sort((a,b)=>b.v-a.v).forEach(p=>{
+const li=document.createElement("li");
+li.textContent=`${p.name} (${p.v})`;
+rankingEl.appendChild(li);
+});
+redWinEl.textContent=stats.red;
+blackWinEl.textContent=stats.black;
+}
 
-      <div class="box">
-        <b>Peças comidas</b><br />
-        🏳️‍⚧️ <span id="redCaptures">0</span><br />
-        🗿 🍷 <span id="blackCaptures">0</span>
-      </div>
+function startTimer(){
+clearInterval(intv);
+timer=15;
+timerEl.textContent=timer;
+intv=setInterval(()=>{
+timer--;
+timerEl.textContent=timer;
+if(timer<=0) switchTurn();
+},1000);
+}
 
-      <div class="box">
-        <b>Vitórias</b><br />
-        🏳️‍⚧️ <span id="redWins">0</span><br />
-        🗿 🍷 <span id="blackWins">0</span>
-      </div>
+function switchTurn(){
+if(selected) selected.classList.remove("selected");
+selected=null;
+turn=turn==="red"?"black":"red";
+turnEl.textContent=turn==="red"?"Vermelho":"Preto";
+startTimer();
+}
 
-      <div class="box">
-        <b>Ranking</b>
-        <ol id="ranking"></ol>
-      </div>
-    </div>
+function createBoard(){
+board.innerHTML="";
+cells=[];
+redCap=blackCap=0;
+redCapEl.textContent=blackCapEl.textContent=0;
 
-    <div class="board" id="board"></div>
+for(let r=0;r<8;r++){
+cells[r]=[];
+for(let c=0;c<8;c++){
+const cell=document.createElement("div");
+cell.className="cell "+((r+c)%2?"dark":"light");
+cell.dataset.r=r;
+cell.dataset.c=c;
 
-    <script>
-      const board = document.getElementById("board");
-      const turnEl = document.getElementById("turn");
-      const timerEl = document.getElementById("timer");
+if((r+c)%2 && (r<3||r>4)){
+const p=document.createElement("div");
+p.className="piece "+(r<3?"black":"red");
+p.onclick=e=>{e.stopPropagation();select(p)};
+cell.appendChild(p);
+}
+cell.onclick=()=>move(cell);
+cells[r][c]=cell;
+board.appendChild(cell);
+}}
+}
 
-      const redCapturesEl = document.getElementById("redCaptures");
-      const blackCapturesEl = document.getElementById("blackCaptures");
-      const redWinsEl = document.getElementById("redWins");
-      const blackWinsEl = document.getElementById("blackWins");
-      const rankingEl = document.getElementById("ranking");
+function select(p){
+if(!p.classList.contains(turn))return;
+if(selected)selected.classList.remove("selected");
+selected=p;
+p.classList.add("selected");
+}
 
-      let cells = [];
-      let selected = null;
-      let turn = "red";
-      let timer = 15;
-      let interval;
+function promote(p,r){
+if(!p.classList.contains("dama")&&
+((p.classList.contains("red")&&r===0)||
+(p.classList.contains("black")&&r===7))){
+p.classList.add("dama");
+}
+}
 
-      let redCaptures = 0;
-      let blackCaptures = 0;
+function checkWin(){
+let r=0,b=0;
+document.querySelectorAll(".piece").forEach(p=>{
+p.classList.contains("red")?r++:b++;
+});
+if(!r||!b){
+const w=r?"red":"black";
+stats[w]++;
+save();
+ranking();
+alert((w==="red"?"Vermelho":"Preto")+" venceu");
+createBoard();
+}
+}
 
-      let stats = JSON.parse(localStorage.getItem("damasStats")) || {
-        redWins: 0,
-        blackWins: 0,
-      };
+function move(target){
+if(!selected||target.children.length)return;
 
-      function saveStats() {
-        localStorage.setItem("damasStats", JSON.stringify(stats));
-      }
+const fr=+selected.parentElement.dataset.r;
+const fc=+selected.parentElement.dataset.c;
+const tr=+target.dataset.r;
+const tc=+target.dataset.c;
+const dr=tr-fr,dc=tc-fc;
+const ad=Math.abs(dr),ac=Math.abs(dc);
+const isDama=selected.classList.contains("dama");
+const dir=turn==="red"?-1:1;
 
-      function updateRanking() {
-        rankingEl.innerHTML = "";
-        const ranking = [
-          { name: "Vermelho", wins: stats.redWins },
-          { name: "Preto", wins: stats.blackWins },
-        ].sort((a, b) => b.wins - a.wins);
+if(!isDama){
+if(ac===1&&dr===dir){
+target.appendChild(selected);
+promote(selected,tr);
+switchTurn();
+return;
+}
+if(ac===2&&ad===2){
+const mid=cells[fr+dr/2][fc+dc/2];
+if(mid.children.length&&!mid.children[0].classList.contains(turn)){
+mid.innerHTML="";
+target.appendChild(selected);
+turn==="red"?redCap++:blackCap++;
+redCapEl.textContent=redCap;
+blackCapEl.textContent=blackCap;
+promote(selected,tr);
+checkWin();
+switchTurn();
+}
+}
+return;
+}
 
-        ranking.forEach((p) => {
-          const li = document.createElement("li");
-          li.textContent = `${p.name} (${p.wins})`;
-          rankingEl.appendChild(li);
-        });
+if(ad!==ac)return;
+let sr=dr/ad,sc=dc/ac,r=fr+sr,c=fc+sc,enemy=null;
+while(r!==tr){
+if(cells[r][c].children.length){
+if(enemy||cells[r][c].children[0].classList.contains(turn))return;
+enemy=cells[r][c];
+}
+r+=sr;c+=sc;
+}
+if(enemy){
+enemy.innerHTML="";
+turn==="red"?redCap++:blackCap++;
+redCapEl.textContent=redCap;
+blackCapEl.textContent=blackCap;
+}
+target.appendChild(selected);
+checkWin();
+switchTurn();
+}
 
-        redWinsEl.textContent = stats.redWins;
-        blackWinsEl.textContent = stats.blackWins;
-      }
+createBoard();
+ranking();
+startTimer();
+</script>
 
-      function startTimer() {
-        clearInterval(interval);
-        timer = 15;
-        timerEl.textContent = timer;
-        interval = setInterval(() => {
-          timer--;
-          timerEl.textContent = timer;
-          if (timer === 0) switchTurn();
-        }, 1000);
-      }
-
-      function switchTurn() {
-        if (selected) selected.classList.remove("selected");
-        selected = null;
-        turn = turn === "red" ? "black" : "red";
-        turnEl.textContent = turn === "red" ? "Vermelho" : "Preto";
-        startTimer();
-      }
-
-      function createBoard() {
-        board.innerHTML = "";
-        cells = [];
-        redCaptures = 0;
-        blackCaptures = 0;
-        redCapturesEl.textContent = 0;
-        blackCapturesEl.textContent = 0;
-
-        for (let r = 0; r < 8; r++) {
-          cells[r] = [];
-          for (let c = 0; c < 8; c++) {
-            const cell = document.createElement("div");
-            cell.className = "cell " + ((r + c) % 2 ? "dark" : "light");
-            cell.dataset.row = r;
-            cell.dataset.col = c;
-
-            if ((r + c) % 2 && (r < 3 || r > 4)) {
-              const piece = document.createElement("div");
-              piece.className = "piece " + (r < 3 ? "black" : "red");
-              piece.onclick = (e) => {
-                e.stopPropagation();
-                selectPiece(piece);
-              };
-              cell.appendChild(piece);
-            }
-
-            cell.onclick = () => movePiece(cell);
-            cells[r][c] = cell;
-            board.appendChild(cell);
-          }
-        }
-      }
-
-      function selectPiece(piece) {
-        if (!piece.classList.contains(turn)) return;
-        if (selected) selected.classList.remove("selected");
-        selected = piece;
-        piece.classList.add("selected");
-      }
-
-      function promote(piece, row) {
-        if (
-          !piece.classList.contains("dama") &&
-          ((piece.classList.contains("red") && row === 0) ||
-            (piece.classList.contains("black") && row === 7))
-        ) {
-          piece.classList.add("dama");
-        }
-      }
-
-      function checkWin() {
-        const pieces = document.querySelectorAll(".piece");
-        let red = 0,
-          black = 0;
-
-        pieces.forEach((p) => {
-          if (p.classList.contains("red")) red++;
-          else black++;
-        });
-
-        if (red === 0 || black === 0) {
-          const winner = red === 0 ? "black" : "red";
-          stats[winner + "Wins"]++;
-          saveStats();
-          updateRanking();
-          alert((winner === "red" ? "Vermelho" : "Preto") + " venceu!");
-          createBoard();
-        }
-      }
-
-      function movePiece(target) {
-        if (!selected || target.children.length) return;
-
-        const from = selected.parentElement;
-        const fr = +from.dataset.row;
-        const fc = +from.dataset.col;
-        const tr = +target.dataset.row;
-        const tc = +target.dataset.col;
-
-        const dr = tr - fr;
-        const dc = tc - fc;
-        const absDr = Math.abs(dr);
-        const absDc = Math.abs(dc);
-        const isDama = selected.classList.contains("dama");
-        const forward = turn === "red" ? -1 : 1;
-
-        // peça normal
-        if (!isDama) {
-          if (absDc === 1 && dr === forward) {
-            target.appendChild(selected);
-            promote(selected, tr);
-            selected.classList.remove("selected");
-            selected = null;
-            switchTurn();
-            return;
-          }
-
-          if (absDc === 2 && absDr === 2) {
-            const mid = cells[fr + dr / 2][fc + dc / 2];
-            if (
-              mid.children.length &&
-              !mid.children[0].classList.contains(turn)
-            ) {
-              mid.innerHTML = "";
-              target.appendChild(selected);
-
-              if (turn === "red") {
-                redCaptures++;
-                redCapturesEl.textContent = redCaptures;
-              } else {
-                blackCaptures++;
-                blackCapturesEl.textContent = blackCaptures;
-              }
-
-              promote(selected, tr);
-              selected.classList.remove("selected");
-              selected = null;
-              checkWin();
-              switchTurn();
-            }
-          }
-          return;
-        }
-
-        // DAMA estilo bispo
-        if (absDr !== absDc) return;
-
-        let stepR = dr / absDr;
-        let stepC = dc / absDc;
-        let r = fr + stepR;
-        let c = fc + stepC;
-        let enemy = null;
-
-        while (r !== tr && c !== tc) {
-          if (cells[r][c].children.length) {
-            if (enemy) return;
-            if (cells[r][c].children[0].classList.contains(turn)) return;
-            enemy = cells[r][c];
-          }
-          r += stepR;
-          c += stepC;
-        }
-
-        if (enemy) {
-          enemy.innerHTML = "";
-          if (turn === "red") {
-            redCaptures++;
-            redCapturesEl.textContent = redCaptures;
-          } else {
-            blackCaptures++;
-            blackCapturesEl.textContent = blackCaptures;
-          }
-        }
-
-        target.appendChild(selected);
-        promote(selected, tr);
-        selected.classList.remove("selected");
-        selected = null;
-        checkWin();
-        switchTurn();
-      }
-
-      createBoard();
-      updateRanking();
-      startTimer();
-    </script>
-  </body>
+</body>
 </html>
