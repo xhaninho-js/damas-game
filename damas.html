@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Damas Completo</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+        user-select: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      body {
+        background: #1e1e1e;
+        color: white;
+        font-family: Arial;
+        display: flex;
+        gap: 25px;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .board {
+        display: grid;
+        grid-template-columns: repeat(8, 60px);
+        grid-template-rows: repeat(8, 60px);
+        border: 4px solid #555;
+      }
+
+      .cell {
+        width: 60px;
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .dark {
+        background: #444;
+      }
+      .light {
+        background: #ccc;
+      }
+
+      .piece {
+        width: 45px;
+        height: 45px;
+        border-radius: 50%;
+        cursor: pointer;
+      }
+
+      .red {
+        background: crimson;
+      }
+      .black {
+        background: black;
+      }
+
+      .dama {
+        border: 4px solid gold;
+      }
+
+      .selected {
+        outline: 4px solid yellow;
+      }
+
+      .info {
+        width: 260px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .box {
+        background: #2b2b2b;
+        padding: 10px;
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="info">
+      <div class="box">Turno: <span id="turn">Vermelho</span></div>
+      <div class="box">⏱ <span id="timer">15</span>s</div>
+
+      <div class="box">
+        <b>Peças comidas</b><br />
+        🏳️‍⚧️ <span id="redCaptures">0</span><br />
+        🗿 🍷 <span id="blackCaptures">0</span>
+      </div>
+
+      <div class="box">
+        <b>Vitórias</b><br />
+        🏳️‍⚧️ <span id="redWins">0</span><br />
+        🗿 🍷 <span id="blackWins">0</span>
+      </div>
+
+      <div class="box">
+        <b>Ranking</b>
+        <ol id="ranking"></ol>
+      </div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <script>
+      const board = document.getElementById("board");
+      const turnEl = document.getElementById("turn");
+      const timerEl = document.getElementById("timer");
+
+      const redCapturesEl = document.getElementById("redCaptures");
+      const blackCapturesEl = document.getElementById("blackCaptures");
+      const redWinsEl = document.getElementById("redWins");
+      const blackWinsEl = document.getElementById("blackWins");
+      const rankingEl = document.getElementById("ranking");
+
+      let cells = [];
+      let selected = null;
+      let turn = "red";
+      let timer = 15;
+      let interval;
+
+      let redCaptures = 0;
+      let blackCaptures = 0;
+
+      let stats = JSON.parse(localStorage.getItem("damasStats")) || {
+        redWins: 0,
+        blackWins: 0,
+      };
+
+      function saveStats() {
+        localStorage.setItem("damasStats", JSON.stringify(stats));
+      }
+
+      function updateRanking() {
+        rankingEl.innerHTML = "";
+        const ranking = [
+          { name: "Vermelho", wins: stats.redWins },
+          { name: "Preto", wins: stats.blackWins },
+        ].sort((a, b) => b.wins - a.wins);
+
+        ranking.forEach((p) => {
+          const li = document.createElement("li");
+          li.textContent = `${p.name} (${p.wins})`;
+          rankingEl.appendChild(li);
+        });
+
+        redWinsEl.textContent = stats.redWins;
+        blackWinsEl.textContent = stats.blackWins;
+      }
+
+      function startTimer() {
+        clearInterval(interval);
+        timer = 15;
+        timerEl.textContent = timer;
+        interval = setInterval(() => {
+          timer--;
+          timerEl.textContent = timer;
+          if (timer === 0) switchTurn();
+        }, 1000);
+      }
+
+      function switchTurn() {
+        if (selected) selected.classList.remove("selected");
+        selected = null;
+        turn = turn === "red" ? "black" : "red";
+        turnEl.textContent = turn === "red" ? "Vermelho" : "Preto";
+        startTimer();
+      }
+
+      function createBoard() {
+        board.innerHTML = "";
+        cells = [];
+        redCaptures = 0;
+        blackCaptures = 0;
+        redCapturesEl.textContent = 0;
+        blackCapturesEl.textContent = 0;
+
+        for (let r = 0; r < 8; r++) {
+          cells[r] = [];
+          for (let c = 0; c < 8; c++) {
+            const cell = document.createElement("div");
+            cell.className = "cell " + ((r + c) % 2 ? "dark" : "light");
+            cell.dataset.row = r;
+            cell.dataset.col = c;
+
+            if ((r + c) % 2 && (r < 3 || r > 4)) {
+              const piece = document.createElement("div");
+              piece.className = "piece " + (r < 3 ? "black" : "red");
+              piece.onclick = (e) => {
+                e.stopPropagation();
+                selectPiece(piece);
+              };
+              cell.appendChild(piece);
+            }
+
+            cell.onclick = () => movePiece(cell);
+            cells[r][c] = cell;
+            board.appendChild(cell);
+          }
+        }
+      }
+
+      function selectPiece(piece) {
+        if (!piece.classList.contains(turn)) return;
+        if (selected) selected.classList.remove("selected");
+        selected = piece;
+        piece.classList.add("selected");
+      }
+
+      function promote(piece, row) {
+        if (
+          !piece.classList.contains("dama") &&
+          ((piece.classList.contains("red") && row === 0) ||
+            (piece.classList.contains("black") && row === 7))
+        ) {
+          piece.classList.add("dama");
+        }
+      }
+
+      function checkWin() {
+        const pieces = document.querySelectorAll(".piece");
+        let red = 0,
+          black = 0;
+
+        pieces.forEach((p) => {
+          if (p.classList.contains("red")) red++;
+          else black++;
+        });
+
+        if (red === 0 || black === 0) {
+          const winner = red === 0 ? "black" : "red";
+          stats[winner + "Wins"]++;
+          saveStats();
+          updateRanking();
+          alert((winner === "red" ? "Vermelho" : "Preto") + " venceu!");
+          createBoard();
+        }
+      }
+
+      function movePiece(target) {
+        if (!selected || target.children.length) return;
+
+        const from = selected.parentElement;
+        const fr = +from.dataset.row;
+        const fc = +from.dataset.col;
+        const tr = +target.dataset.row;
+        const tc = +target.dataset.col;
+
+        const dr = tr - fr;
+        const dc = tc - fc;
+        const absDr = Math.abs(dr);
+        const absDc = Math.abs(dc);
+        const isDama = selected.classList.contains("dama");
+        const forward = turn === "red" ? -1 : 1;
+
+        // peça normal
+        if (!isDama) {
+          if (absDc === 1 && dr === forward) {
+            target.appendChild(selected);
+            promote(selected, tr);
+            selected.classList.remove("selected");
+            selected = null;
+            switchTurn();
+            return;
+          }
+
+          if (absDc === 2 && absDr === 2) {
+            const mid = cells[fr + dr / 2][fc + dc / 2];
+            if (
+              mid.children.length &&
+              !mid.children[0].classList.contains(turn)
+            ) {
+              mid.innerHTML = "";
+              target.appendChild(selected);
+
+              if (turn === "red") {
+                redCaptures++;
+                redCapturesEl.textContent = redCaptures;
+              } else {
+                blackCaptures++;
+                blackCapturesEl.textContent = blackCaptures;
+              }
+
+              promote(selected, tr);
+              selected.classList.remove("selected");
+              selected = null;
+              checkWin();
+              switchTurn();
+            }
+          }
+          return;
+        }
+
+        // DAMA estilo bispo
+        if (absDr !== absDc) return;
+
+        let stepR = dr / absDr;
+        let stepC = dc / absDc;
+        let r = fr + stepR;
+        let c = fc + stepC;
+        let enemy = null;
+
+        while (r !== tr && c !== tc) {
+          if (cells[r][c].children.length) {
+            if (enemy) return;
+            if (cells[r][c].children[0].classList.contains(turn)) return;
+            enemy = cells[r][c];
+          }
+          r += stepR;
+          c += stepC;
+        }
+
+        if (enemy) {
+          enemy.innerHTML = "";
+          if (turn === "red") {
+            redCaptures++;
+            redCapturesEl.textContent = redCaptures;
+          } else {
+            blackCaptures++;
+            blackCapturesEl.textContent = blackCaptures;
+          }
+        }
+
+        target.appendChild(selected);
+        promote(selected, tr);
+        selected.classList.remove("selected");
+        selected = null;
+        checkWin();
+        switchTurn();
+      }
+
+      createBoard();
+      updateRanking();
+      startTimer();
+    </script>
+  </body>
+</html>
